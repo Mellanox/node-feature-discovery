@@ -31,12 +31,41 @@ The exposed metrics are
 | `nfd_master_node_labels_rejected_total`                  | Counter   | Number of nodes labels rejected by nfd-master                              |
 | `nfd_master_node_extendedresources_rejected_total`       | Counter   | Number of nodes extended resources rejected by nfd-master                  |
 | `nfd_master_node_taints_rejected_total`                  | Counter   | Number of nodes taints rejected by nfd-master                              |
-| `nfd_master_nodefeaturerule_processing_duration_seconds` | Histogram | Time taken to process NodeFeatureRule objects                              |
+| `nfd_master_nodefeaturerule_processing_duration_seconds` | Histogram | Time taken to process NodeFeatureRule objects, per rule and node           |
 | `nfd_master_nodefeaturerule_processing_errors_total`     | Counter   | Number or errors encountered while processing NodeFeatureRule objects      |
 | `nfd_worker_feature_discovery_duration_seconds`          | Histogram | Time taken to discover features on a node                                  |
+| `nfd_worker_feature_discovery_failures_total` | Counter | Number of feature discovery failures |
 | `nfd_topology_updater_scan_errors_total`                 | Counter   | Number of errors in scanning resource allocation of pods.                  |
 | `nfd_gc_objects_deleted_total`                           | Counter   | Number of NodeFeature and NodeResourceTopology objects garbage collected.  |
 | `nfd_gc_object_delete_failures_total`                    | Counter   | Number of errors in deleting NodeFeature and NodeResourceTopology objects. |
+
+The worker discovery failure counter uses the labels `node`, `source`,
+and `operation`. It currently records the following operations:
+
+- `kernel`: `read_builtin_modules`
+- `local`: `read_directory`, `read_file`
+
+An absent `modules.builtin` file or `features.d` directory, or a feature file
+that disappears before it can be read, is not counted. All three series are
+initialized to zero when the worker metrics registry is created.
+The counter records failed operations without changing worker readiness or
+preventing publication of available features. It is cumulative; successful
+discovery does not reset previous failure counts.
+
+The `nfd_master_nodefeaturerule_processing_duration_seconds` histogram has two
+labels: `name` is the name of the NodeFeatureRule, and `node` is the name of the
+node that it was processed for. nfd-master deletes the series of a
+NodeFeatureRule or a node that no longer exists. The series of a deleted node
+can stay until nfd-master next processes all nodes, which takes at most one
+[`resyncPeriod`](../reference/master-configuration-reference.md#resyncperiod).
+A node that is added back after that starts new series.
+
+Apply `rate()` to this histogram before you aggregate it, because a plain sum
+drops when series are deleted. For example:
+
+```plaintext
+sum by(le) (rate(nfd_master_nodefeaturerule_processing_duration_seconds_bucket[5m]))
+```
 
 ## Kustomize
 
